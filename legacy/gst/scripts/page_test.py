@@ -77,6 +77,7 @@ def combos(latest=2025):
         ("opportunities, one agency and area", {"agencies": ["__TOP1__"], "areas": ["IT hardware, software & services"]}, ["opp", "calc"]),
         ("savings check, one agency", {"agencies": ["__TOP1__"], "years": [2026]}, ["track"]),
         ("savings check, budgets only", {"stage": "budget"}, ["track"]),
+        ("open year selected (FYTD never against a full year)", {"years": [y + 2]}, ["track", "vend", "over"]),
         ("one year", {"years": [y]}, ["over", "areas", "agency", "budget"]),
         ("first actual year", {"years": [2017]}, ["over", "budget"]),
         ("FY2026 working budget, all stages", {"years": [2026], "stage": "all"}, ["over", "budget"]),
@@ -153,7 +154,9 @@ PROBE = """(tab) => {
                 [!document.querySelector('#psBody tr td.c-conf') || document.querySelector('#psBody').closest('table').classList.contains('no-conf') || document.querySelectorAll('#psBody td.c-conf .st').length > 0, 'confidence and review chips not drawn'],
                 [(() => { const h = document.querySelector('#psCard h2'), b = document.querySelector('.gs .bar-top'); return h && b && h.closest('.panel') && !b.contains(h); })(), 'payment screen heading not inside its tab panel']],
     track: () => [[!document.getElementById('stBody2'), 'status table not merged'],
-                  [/Since last run/.test(T('p-track')) && /at least 50% of the reported saving/.test(T('trTolNote')) && /50%/.test(T('trSeenS')), 'Seen tolerance or status column missing']],
+                  [/Since last run/.test(T('p-track')) && /at least 50% of the reported saving/.test(T('trTolNote')) && /50%/.test(T('trSeenS')), 'Seen tolerance or status column missing'],
+                  [(() => { const m = T('trAftH').match(/FY(\\d{4})/); return !m || +m[1] <= G.PAY_LAST; })(), 'tracker compares the open year with a full year (v4 rule)'],
+                  [!G.PAY_OPEN || /to date/.test(T('trFytdH')), 'open-year payments not shown apart in the tracker']],
     agency: () => [[/ per position: /.test(T('agLede')) || /No agency/.test(T('agLede')), 'Agencies headline missing'],
                    [!!document.querySelector('#agChart svg') || !!document.querySelector('#agChart .empty'), 'Agencies chart not drawn'],
                    [/pass money through/.test(T('agChartNote')), 'pass-through flag not explained']],
@@ -161,6 +164,7 @@ PROBE = """(tab) => {
                    [['ovlFind', 'fnFind', 'fundFind', 'objFind', 'pgFind'].every(id => T(id).length > 20), 'a Budget card has no finding line'],
                    [[...document.querySelectorAll('#grBody td:nth-child(4)')].every(td => td.classList.contains('one') || td.colSpan > 1), 'grant descriptions are not one line']],
     areas: () => [[!!document.querySelector('#p-areas #scopeChart svg'), 'scope chart not drawn on Focus areas']],
+    vend: () => [[!G.PAY_OPEN || ![...document.querySelectorAll('#vBody tr')].some(tr => /FY\\d{4} to date/.test(tr.textContent) && /[▲▼]/.test(tr.textContent)), 'Vendors compares the open year with a full year']],
   }[tab];
   // small-base rule: a change from a prior-year base under $1M carries no percent
   { const P0 = {stage:'all', years:[], areas:[], agencies:[]}; const a = G.measure([{fiscal_year:2024, v:5e5}, {fiscal_year:2025, v:2e6}], 'v', P0, {years:[2025]}), b = G.measure([{fiscal_year:2024, v:5e6}, {fiscal_year:2025, v:6e6}], 'v', P0, {years:[2025]});

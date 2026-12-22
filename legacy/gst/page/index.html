@@ -295,7 +295,7 @@
       <p class="note" id="trTolNote"></p>
       <p class="note">Hover over a check result to see the vendors it covers. A check says whether the change shows up in what the state paid; it is a lead to follow, not proof. Payee names miss spending booked under other names, and contracts change for other reasons.</p>
       <div class="tbl"><table data-source="d_savings f_savings_check" data-row-key="saving_id">
-        <thead><tr><th data-field="workstream">Workstream</th><th data-field="item">Item</th><th class="n" data-field="reported_high">Reported amount</th><th data-field="type">Type</th><th data-field="status">Status</th><th data-field="source_page">Source</th><th class="n" id="trBefH">Payments FY2025</th><th class="n" id="trAftH">Payments FY2026</th><th class="n">Change</th><th id="trResH">Check result</th><th>Since last run</th></tr></thead>
+        <thead><tr><th data-field="workstream">Workstream</th><th data-field="item">Item</th><th class="n" data-field="reported_high">Reported amount</th><th data-field="type">Type</th><th data-field="status">Status</th><th data-field="source_page">Source</th><th class="n" id="trBefH">Payments FY2025</th><th class="n" id="trAftH">Payments FY2026</th><th class="n">Change</th><th class="n" id="trFytdH" title="Payments in the open fiscal year so far: never compared with a full year">Open year to date</th><th id="trResH">Check result</th><th>Since last run</th></tr></thead>
         <tbody id="trBody"></tbody></table></div>
       <p class="stagenote" id="trStage"></p>
     </div>
@@ -1548,8 +1548,8 @@ function drawVendors(p){
   const q = document.getElementById('vQ').value.trim().toLowerCase();
   // multi-agency vendors
   const all = dm.filter(r => r.fiscal_year === y); const prev = dm.filter(r => r.fiscal_year === y - 1);
-  let rows = all.filter(r => inArea(r.area) && paidBy(r)).map(r => ({...r, name: TITLE(r.vendor), ag_change: r.agencies_prior ? (r.agencies - r.agencies_prior) / r.agencies_prior : null,
-    sp_change: pchg(r.spend, r.spend_prior), _sps: isSmall(r.spend, r.spend_prior), _lab: `vs FY${y - 1}`})).filter(r => !q || r.name.toLowerCase().includes(q)).sort((a, b) => b.agencies - a.agencies || b.spend - a.spend);
+  let rows = all.filter(r => inArea(r.area) && paidBy(r)).map(r => ({...r, name: TITLE(r.vendor), ag_change: isOpen(y) || !r.agencies_prior ? null : (r.agencies - r.agencies_prior) / r.agencies_prior,
+    sp_change: isOpen(y) ? null : pchg(r.spend, r.spend_prior), _sps: isSmall(r.spend, r.spend_prior), _lab: isOpen(y) ? `FY${y} to date: no change against a full year` : `vs FY${y - 1}`})).filter(r => !q || r.name.toLowerCase().includes(q)).sort((a, b) => b.agencies - a.agencies || b.spend - a.spend);
   setText('vmH', `One vendor, dozens of buyers, FY${y}`); setText('vCount', `${rows.length} vendors · ${M(d3.sum(rows, r => r.spend))}`);
   table('vBody', rows, [{key:'name', sort:'name'},{key:'area'},{key:'agencies',n:1,fmt:N0},{key:'ag_change',n:1,chg:'neutral'},{key:'spend',n:1,fmt:M},{key:'sp_change',n:1,chg:'neutral',small:'_sps'},{key:'payee_names',n:1,fmt:N0}],
     {bar:'agencies', click: r => openDetail('vendor:' + r.name)});
@@ -1579,9 +1579,9 @@ function drawVendors(p){
   table('vcfBody', fam, [{key:'fam'},{key:'payee_name'},{key:'agencies',n:1,fmt:N0},{key:'spend',n:1,fmt:M}], {click: r => openDetail('vendor:' + r.fam)});
   // tiles
   const sumY = yy => d3.sum(fc.filter(r => r.fiscal_year === yy), r => r.vendors); const nV = sumY(y), nP = sumY(y - 1);
-  setText('vkN', `Focus-area vendors, FY${y}`); setText('vvN', N(nV)); setChg('vdN', nP ? {change: (nV - nP) / nP, label: `vs FY${y - 1}`} : null, 'neutral');
+  setText('vkN', `Focus-area vendors, FY${y}`); setText('vvN', N(nV)); setChg('vdN', nP && !isOpen(y) ? {change: (nV - nP) / nP, label: `vs FY${y - 1}`} : null, 'neutral');
   setText('vsN', `${M(d3.sum(cy, r => r.spend))} with private vendors in the six areas`);
-  const pall = prev.filter(r => inArea(r.area) && paidBy(r)); setText('vvM', N(rows.length)); setChg('vdM', pall.length ? {change: (rows.length - pall.length) / pall.length, label: `vs FY${y - 1} (${pall.length})`} : null, 'neutral');
+  const pall = prev.filter(r => inArea(r.area) && paidBy(r)); setText('vvM', N(rows.length)); setChg('vdM', pall.length && !isOpen(y) ? {change: (rows.length - pall.length) / pall.length, label: `vs FY${y - 1} (${pall.length})`} : null, 'neutral');
   setText('vkM', `Paid separately by 15+ agencies, FY${y}`); setText('vsM', `${M(d3.sum(rows, r => r.spend))} across them${area ? ' · ' + area : ''}`);
   setText('vvH', `${hi.length} of ${cy.length}`); setText('vsH', hi.length ? `HHI above 1,800: ${hi.map(r => r.area).join(', ')}` : 'none above HHI 1,800');
   const fsum = d3.sum(fy, r => r.spend); setText('vvF', N(order.length)); setText('vsF', `${M(fsum)} paid to companies under two or more names, FY${y}`);
@@ -1660,7 +1660,9 @@ function hstack(box, bars, o={}){ box.textContent = ''; const W = box.clientWidt
         .on('mouseleave', () => tip.style('opacity',0)); }); });
   if (o.marker) { const xm = x(o.marker.v); svg.append('line').attr('x1', xm).attr('x2', xm).attr('y1', 14).attr('y2', H - 4).attr('stroke','var(--color-fg)').attr('stroke-width', 1.5);
     svg.append('text').attr('x', xm - 4).attr('y', H - 6).attr('text-anchor','end').attr('font-size', 11).attr('fill','var(--color-fg)').text(o.marker.label); } }
-function bpYear(p){ const ys = p.years.filter(y => y >= 2017 && y <= PAY_NOW); return ys.length ? ys[ys.length - 1] : PAY_NOW; }
+// Budget beside payments for one year: by default the last completed payments year, so a full appropriation is never set
+// beside a partial year of payments; the open year appears only when it is selected, labelled to date.
+function bpYear(p){ const ys = p.years.filter(y => y >= 2017 && y <= PAY_NOW); return ys.length ? ys[ys.length - 1] : PAY_LAST; }
 function drawPortalOver(p){
   const bp = ok('f_budget_vs_pay'), ov = ok('f_overlap'), pl = ok('d_plan50');
   if (bp) { const base = sel(bp, p, {ignoreArea:true}); const years = d3.range(2017, PAY_NOW + 1);
@@ -1674,10 +1676,10 @@ function drawPortalOver(p){
   if (ov) { const y = bpYear(p), r = ov.find(d => d.fiscal_year === y); const box = document.getElementById('ovFund');
     if (!r) { emptyMsg(box); } else {
       hstack(box, [{label:`Budget, FY${y} (${stageShort(r.stage)})`, parts:[{label:'General funds', short:'General', v:r.general_funds, color:COL_BUD()}, {label:'Special funds', short:'Special', v:r.special_funds, color:dash.colors[3]}, {label:'Federal funds', short:'Federal', v:r.federal_funds, color:dash.colors[5]}]},
-                   {label:`Payments, FY${y}`, parts:[{label:'To governments (counties, schools, transit, State and federal bodies)', short:'Governments', v:r.paid_to_government, color:COL_PAY()}, {label:'To everyone else (businesses, non-profits, health care, individuals)', short:'Everyone else', v:r.paid_to_others, color:dash.colors[4]}]}],
+                   {label:`Payments, FY${y}${isOpen(y) ? ' to date (FYTD)' : ''}`, parts:[{label:'To governments (counties, schools, transit, State and federal bodies)', short:'Governments', v:r.paid_to_government, color:COL_PAY()}, {label:'To everyone else (businesses, non-profits, health care, individuals)', short:'Everyone else', v:r.paid_to_others, color:dash.colors[4]}]}],
              {share:true, aria:`Budget by fund type and payments by payee, FY${y}`});
       setText('ovFundH', `How it's funded, where payments go, FY${y}`);
-      setText('ovFundNote', 'Both bars use one dollar scale; labels show each part\'s share of its own bar. Hover for amounts.' + (p.years.length ? '' : ' Choose a year to change it.'));
+      setText('ovFundNote', 'Both bars use one dollar scale; labels show each part\'s share of its own bar. Hover for amounts.' + (isOpen(y) ? ` FY${y} payments are to date (${((ok('d_fytd_log') || []).filter(d => +d.fiscal_year === y).slice(-1).map(d => `about ${PCT(+d.year_elapsed_share)} of the year elapsed at the State's refresh`)[0]) || 'a partial year'}), so the payments bar is shorter than a full year and is not compared with the budget.` : '') + (p.years.length ? '' : ` Showing FY${y}, the last completed year; choose a year to change it.`));
       const g = ov.filter(d => d.grants_and_loans > 0).pop();
       setText('ovGrants', g ? `Grants and loans: ${M(g.grants_and_loans)} in FY${g.fiscal_year}, the latest year published${y > g.fiscal_year ? ` (FY${y} is not out yet)` : ''}. ${d3.format('.0%')(g.grants_in_payments_share)} of those dollars went to grantees also paid that year, so grants are counted inside payments, not on top. The full list is on the Budget tab.` : ''); } }
   if (pl && pl.length) { const s1 = pl.filter(r => +r.step === 1), rest = pl.filter(r => +r.step > 1); const v1 = sum(s1, 'saving'), v2 = sum(rest, 'saving');
@@ -1740,18 +1742,22 @@ const SEEN_SHARE = .5; // tolerance: a reported saving counts as Seen when payme
 const seenTxt = () => `Seen = payments fell by at least ${d3.format('.0%')(SEEN_SHARE)} of the reported saving; Partly seen = they fell by less`;
 function drawTrack(p){
   let d = ok('d_savings'); const f = ok('f_savings_check'); if (!d || !f) return;
-  const pys = yearsFor(f, p, true); const y1 = pys.length ? pys[pys.length-1] : null, y0 = y1 ? y1 - 1 : null;
+  // Checks compare two completed years only (v4 rule: the open year is never compared with a full year). The open year's
+  // payments to date are shown in their own column, without a change.
+  const pys = yearsFor(f, p, true), closed = pys.filter(y => y <= PAY_LAST);
+  const y1 = closed.length ? closed[closed.length-1] : (pys.length ? PAY_LAST : null), y0 = y1 ? y1 - 1 : null;
+  const yOpen = PAY_OPEN ? PAY_NOW : null;
   const paid = (cid, y) => d3.sum(f.filter(r => r.check_id === cid && r.fiscal_year === y && (!p.agencies.length || p.agencies.includes(r.agency_code))), r => r.paid);
   const rep = r => r.reported_low == null ? null : (r.reported_low + r.reported_high) / 2;
   const repC = r => COUNTED.includes(r.status) ? rep(r) : null; // only saved or under-way amounts are expected to show up in payments yet
   const groups = d3.group(d.filter(r => r.check_id), r => r.check_id);
   const G = new Map([...groups].map(([cid, rows]) => { const b = y1 ? paid(cid, y0) : 0, a = y1 ? paid(cid, y1) : 0, r = d3.sum(rows, repC), proj = d3.sum(rows, rep) - r;
     const drop = b - a; const res = !y1 ? 'No payment year selected' : !b ? 'No payments to compare' : !r && proj > 0 ? 'Projected only' : r == null || !r ? (drop > 0 ? 'Payments fell' : 'Payments did not fall') : drop >= SEEN_SHARE * r ? 'Seen in payments' : drop > 0 ? 'Partly seen' : 'Not seen yet';
-    return [cid, {before:b, after:a, drop, reported:r, projected:proj, res, items:rows}]; }));
+    return [cid, {before:b, after:a, fytd: yOpen ? paid(cid, yOpen) : null, drop, reported:r, projected:proj, res, items:rows}]; }));
   const tone = r => r === 'Seen in payments' || r === 'Payments fell' ? 'pass' : r === 'Partly seen' ? 'warn' : r === "Can't be checked" || r === 'Checked with the item above' || r === 'Projected only' ? '' : 'fail';
   const rows = d.map(r => { const g = r.check_id ? G.get(r.check_id) : null; const first = g && g.items[0].saving_id === r.saving_id;
     const ss = first ? (ok('d_savings_status') || []).find(x => x.check_id === r.check_id) : null;
-    return {...r, rep: rep(r), since: !first ? '' : !ss ? 'not recorded' : ss.previous_status == null ? 'first run recorded' : String(ss.changed).toLowerCase() === 'true' ? 'changed from ' + ss.previous_status : 'unchanged since last run', before: first ? g.before : null, after: first ? g.after : null, change: first && g.before ? (g.after - g.before)/g.before : null, res: !r.check_id ? "Can't be checked" : first ? g.res : 'Checked with the item above', _lab: r.check_note}; });
+    return {...r, rep: rep(r), since: !first ? '' : !ss ? 'not recorded' : ss.previous_status == null ? 'first run recorded' : String(ss.changed).toLowerCase() === 'true' ? 'changed from ' + ss.previous_status : 'unchanged since last run', before: first ? g.before : null, after: first ? g.after : null, change: first && g.before ? (g.after - g.before)/g.before : null, fytd: first ? g.fytd : null, res: !r.check_id ? "Can't be checked" : first ? g.res : 'Checked with the item above', _lab: r.check_note}; });
   const ca = d.filter(r => r.type === 'Cost avoidance'); d = d.filter(r => r.type !== 'Cost avoidance'); // capital cost avoidance is shown apart from yearly savings
   const lo = d3.sum(d, r => r.reported_low || 0), hi = d3.sum(d, r => r.reported_high || 0), fm = (a, b) => a === b ? M(a) : `${M(a)}–${M(b)}`;
   const chk = d.filter(r => r.check_id && r.reported_low != null), no = d.filter(r => !r.check_id);
@@ -1769,15 +1775,16 @@ function drawTrack(p){
   setText('trSeenK', y1 ? `Seen in payments, FY${y0} to FY${y1}` : 'Seen in payments'); setText('trSeen', M(d3.sum(seen, g => Math.min(g.drop, g.reported))));
   setText('trSeenS', `${seen.length} of ${[...G.values()].filter(g => g.reported).length} checks show payments falling · ${seenTxt()}` + (p.agencies.length ? ' · ' + who(p) : ''));
   setText('trNo', fm(d3.sum(no, r => r.reported_low || 0), d3.sum(no, r => r.reported_high || 0))); setText('trNoS', no.map(r => r.item.split(' (')[0].toLowerCase()).join('; ') + (ca.length ? ` · separately, DGS estimates ${M(d3.sum(ca, r => r.reported_low))} in facility cost avoidance (mostly capital, not yearly)` : ''));
-  setText('trLede', `GMI's January 26, 2026 (FY2026) report to the legislature says GMI saved $29M in FY2026 ($20M of it General Fund) against its $50M FY2026 target. It lists ${d.length} items: ${sv.n} saved in FY2026 that add up to ${fm(sv.lo, sv.hi)}, plus yearly savings under way or projected that are not part of that total. Payments to the matching vendors can check ${chk.length} items. ` + (y1 ? `From FY${y0} to FY${y1}${p.agencies.length ? ' at ' + who(p) : ''}, payments fell in ${seen.length} of ${[...G.values()].filter(g => g.reported).length} checks: about ${M(d3.sum(seen, g => Math.min(g.drop, g.reported)))} of the reported savings shows up in what the state paid.` : 'Choose a year with payments (FY2017–FY2026) to run the checks.') + ` The largest item, $18M from renegotiating seven vendors' agreements, names four kinds of contract but no vendors; each kind is checked against the payments that fit it.`);
+  setText('trLede', `GMI's January 26, 2026 (FY2026) report to the legislature says GMI saved $29M in FY2026 ($20M of it General Fund) against its $50M FY2026 target. It lists ${d.length} items: ${sv.n} saved in FY2026 that add up to ${fm(sv.lo, sv.hi)}, plus yearly savings under way or projected that are not part of that total. Payments to the matching vendors can check ${chk.length} items. ` + (y1 ? `From FY${y0} to FY${y1}${p.agencies.length ? ' at ' + who(p) : ''}, payments fell in ${seen.length} of ${[...G.values()].filter(g => g.reported).length} checks: about ${M(d3.sum(seen, g => Math.min(g.drop, g.reported)))} of the reported savings shows up in what the state paid.` : `Choose a year with payments (FY${PAY_FIRST}–FY${PAY_LAST}) to run the checks.`) + ` The largest item, $18M from renegotiating seven vendors' agreements, names four kinds of contract but no vendors; each kind is checked against the payments that fit it.`);
   setText('trBefH', y0 ? `Payments FY${y0}` : 'Payments, year before'); setText('trAftH', y1 ? `Payments FY${y1}` : 'Payments, last year');
+  setText('trFytdH', yOpen ? `FY${yOpen} to date (FYTD)` : 'Open year to date');
   const bars = [...G.entries()].filter(([, g]) => g.reported).map(([cid, g]) => ({label: g.items[0].workstream + ': ' + g.items[0].item.split(' (')[0].toLowerCase() + (g.items.length > 1 ? ` (+${g.items.length - 1} related)` : ''), a: g.reported, b: Math.max(0, g.drop), chg: g.before ? (g.after - g.before)/g.before : null, g})).sort((a, b) => b.a - a.a);
   setText('trChartH', y1 ? `Reported saving vs. the drop in payments, FY${y0} to FY${y1}` : 'Reported saving vs. the drop in payments');
   hbars(document.getElementById('trChart'), bars, {good:'lower', aria:'Reported savings compared with the drop in payments', tip: d => [`Reported: ${M(d.a)} a year`, `Payments: ${M(d.g.before)} → ${M(d.g.after)} (${ARROW(d.chg)})`, d.g.res]});
-  table('trBody', rows, [{key:'workstream'},{key:'item'},{key:'rep',n:1,fmt:(v, r) => r.reported_low == null ? 'Not quantified' : r.reported_low === r.reported_high ? M(v) : `${M(r.reported_low)}–${M(r.reported_high)}`},{key:'type'},{key:'status'},{key:'source_page',fmt:(v, r) => { const doc = r.source_url.includes('dgs.') ? 'DGS' : 'GMI report'; return !v || v.startsWith(doc) ? (v || doc) : doc + ', ' + v; }},{key:'before',n:1,fmt:v => v == null ? '' : M(v)},{key:'after',n:1,fmt:v => v == null ? '' : M(v)},{key:'change',n:1,chg:'lower'},{key:'res',pill:tone},{key:'since'}]);
+  table('trBody', rows, [{key:'workstream'},{key:'item'},{key:'rep',n:1,fmt:(v, r) => r.reported_low == null ? 'Not quantified' : r.reported_low === r.reported_high ? M(v) : `${M(r.reported_low)}–${M(r.reported_high)}`},{key:'type'},{key:'status'},{key:'source_page',fmt:(v, r) => { const doc = r.source_url.includes('dgs.') ? 'DGS' : 'GMI report'; return !v || v.startsWith(doc) ? (v || doc) : doc + ', ' + v; }},{key:'before',n:1,fmt:v => v == null ? '' : M(v)},{key:'after',n:1,fmt:v => v == null ? '' : M(v)},{key:'change',n:1,chg:'lower'},{key:'fytd',n:1,fmt:v => v == null ? '' : M(v)},{key:'res',pill:tone},{key:'since'}]);
   setText('trTolNote', seenTxt() + ` (a ${d3.format('.0%')(SEEN_SHARE)} tolerance). Each check is measured only against amounts the report gives as saved or under way; a check whose items are all projected shows "Projected only". The last column says whether each check's result changed since the previous monthly run.`); setText('trResH', `Result (Seen ≥ ${d3.format('.0%')(SEEN_SHARE)})`); document.getElementById('trResH').title = seenTxt();
-  [...document.querySelectorAll('#trBody tr')].forEach((tr, i) => { const c = tr.children[9]; if (c && rows[i]) { c.title = rows[i].check_note || ''; tr.children[5].title = '"' + rows[i].source_quote + '"'; } });
-  setText('trStage', `Reported figures: ${d[0].source} (${d[0].source_url}). Payments compare FY${y0 || '—'} with FY${y1 || '—'}, the last selected year with payments and the year before${p.agencies.length ? ', for ' + who(p) : ''}. ${seenTxt()}. The focus-area filter does not apply here.`);
+  [...document.querySelectorAll('#trBody tr')].forEach((tr, i) => { const c = tr.children[10]; if (c && rows[i]) { c.title = rows[i].check_note || ''; tr.children[5].title = '"' + rows[i].source_quote + '"'; } });
+  setText('trStage', `Reported figures: ${d[0].source} (${d[0].source_url}). Payments compare FY${y0 || '—'} with FY${y1 || '—'}, the last completed year selected and the year before${yOpen ? `; FY${yOpen} payments to date are shown apart and never compared with a full year` : ''}${p.agencies.length ? ', for ' + who(p) : ''}. ${seenTxt()}. The focus-area filter does not apply here.`);
 }
 
 function drawMoves(){ const m = ok('d_vendor_moves'); if (!m) return;
@@ -2674,7 +2681,7 @@ document.getElementById('corGo').addEventListener('click', () => showTab('fcast'
 document.getElementById('revGo').addEventListener('click', () => { showTab('opp'); document.getElementById('anH').scrollIntoView({block:'start'}); });
 document.getElementById('ovAnalyst').addEventListener('change', e => { document.getElementById('ovMethod').hidden = !e.target.checked; adAll(e.target.checked); });
 document.getElementById('resDir').addEventListener('change', () => drawFcast(prm()));
-window.__gst = {measure, prm, reconcile, ok, yearsFor, AREAS, render, get STAGE_OF(){ return STAGE_OF; }}; // used by the pipeline's dashboard tests
+window.__gst = {measure, prm, reconcile, ok, yearsFor, AREAS, render, get STAGE_OF(){ return STAGE_OF; }, get PAY_LAST(){ return PAY_LAST; }, get PAY_NOW(){ return PAY_NOW; }, get PAY_OPEN(){ return PAY_OPEN; }}; // used by the pipeline's dashboard tests
 { const h = location.hash.slice(1); if (h.startsWith('t-') && TABS.includes(h.slice(2))) tab = h.slice(2); }
 showTab(tab);
 // a link to another tab (#t-vend) switches tabs without reloading the page, so the portfolio's embed can follow its own tab chips
